@@ -119,3 +119,5 @@ Rodar os testes: `python3 -m pytest app/tests`
 Patricia Souza · [LinkedIn](https://www.linkedin.com/in/patricia-aparecida-b22838b7/) · [GitHub](https://github.com/patricia-souza)
 
 Construído na prática durante o AI Agents Bootcamp (The Cloud Bootcamp).
+
+📝 A história completa no Medium: [Uma compra de $10.59 registrada como $10.58: achando um bug de pagamento com agentes de IA](https://medium.com/@souza302418/uma-compra-de-10-59-registrada-como-10-58-achando-um-bug-de-pagamento-com-agentes-de-ia-a4cb7f0f1663)
