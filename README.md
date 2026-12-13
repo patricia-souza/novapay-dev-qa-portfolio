@@ -1,121 +1,119 @@
-# NovaPay · Dev & QA
+# NovaPay — Bug Fix and Regression Testing on AWS Driven by AI Agents
 
-**AI Agents Bootcamp · Track 3 · The Cloud Bootcamp**
+**Role:** Software Engineer (Dev & QA) · **Context:** hands-on project based on a real-world fintech scenario, a
+payments platform deployed to my own AWS account · **Stack:** Python · AWS Lambda · API Gateway · DynamoDB · S3 ·
+CloudFront · pytest · Claude Code · Git/GitHub
 
-> NovaPay is a fictional fintech created for this bootcamp. The AWS account, the app and the work are real.
+![Case study cover](docs/images/cover.png)
 
-## Your story
+![Solution architecture](docs/images/architecture.png)
 
-Imagine your first days working in the **Dev & QA team** at NovaPay, a payments company in Austin, Texas, for small
-businesses like **Bean & Bloom Coffee**. You join as a senior member of the team. This repo holds the **real NovaPay
-code**: the Python API function, the web pages and the tests.
+## The problem
 
-Your first ticket is worth one cent. Bean & Bloom wrote in:
+A merchant reported a mismatch on a $10.59 purchase: the receipt said **$10.59**, but the dashboard recorded
+**$10.58**. On a payments platform, a missing cent is a financial-precision defect. The team's money rule: every
+amount is a whole number of cents, never a float.
 
-> "$10.59 on the receipt, $10.58 in my dashboard."
+## What I did (directing a team of AI agents)
 
-Your manager is **Mei Chen, Engineering Manager, Payments**. Her rule, and the first thing your agents learn:
+- Set up a team of role-based agents in Claude Code (`qa-engineer` and `backend-developer`, defined as files in
+  `.claude/agents/`) and a `CLAUDE.md` that states the money rule.
+- Reproduced the defect with the exact cart: $4.85 + $3.55 + $2.19.
+- Asked the `qa-engineer` agent to prove the defect with a regression test that failed (red) before any fix.
+- Asked the `backend-developer` agent for the root-cause analysis and the fix to the money math, on its own branch
+  (`fix/one-cent-rounding`).
+- Reviewed every plan before saying "go", reviewed the pull request myself and merged it.
+- My part, in my own words: I gave each agent one clear task at a time and asked for a plan first, with a fixed answer
+  format (labelled lines, "Did any file change: yes/no"). Read-only steps came before any change. I checked that each
+  plan touched only the files it should, that no secret was ever printed, and I read the diff before approving the
+  pull request.
 
-> "Money is never a float."
+## Results
 
-You will not do this work alone. This repo comes with a **team of AI agents**, each one a file in `.claude/agents/`.
-You give them the job, they do the work in front of you, and you make the calls.
+- **Root cause found:** Python adds 4.85 + 3.55 + 2.19 as `10.589999999999998`, and `int(price * 100)` truncated it
+  to 1058 cents.
+- **Fix:** money counted in whole cents from the start (`Decimal` with explicit `ROUND_HALF_UP`), in
+  `app/api/novapay_api.py`.
+- **Regression test:** `1 failed` (`assert 1058 == 1059`) before the fix, **8 passed** after.
+- **Validated end to end on the live deployment:** deployed with `novapay deploy`, same purchase again: **$10.59** on
+  the receipt and on the dashboard.
+- **Delivered with review:** a pull request with a plain-language description, reviewed and merged.
 
-## The six modules
+## The test
 
-| Module | NovaPay asks | Your agents do | What you SEE |
-|---|---|---|---|
-| **1 · The one-cent bug** | Bean & Bloom: "$10.59 on the receipt, $10.58 in my dashboard." | `qa-engineer` writes a test that fails on the bug; `backend-developer` fixes it; you publish the new version with `novapay deploy` | The app running in HQ Preview; the test red, then green; buy again on your phone: $10.59 everywhere |
-| **2 · Partial refunds** | Alex's ticket: refund part of a payment | Tests first, including "refund twice"; a refund is saved only once even after a double click; a pull request | Refund $3 of $10.59; a double click refunds once |
-| **3 · Pay hidden on phones** | Bean & Bloom: "Customers can't find Pay." | Your agent drives a real browser through MCP, takes a phone-size screenshot, writes a failing test, fixes it | The screenshot with the banner covering Pay; then fixed |
-| **4 · Upgrade as a team** | Mei: "Old libraries, 45% tested." | A coordinator with `upgrade-engineer`, `qa-engineer` and `code-reviewer`; hooks run the tests before every commit | Test coverage going up; version 2.0 |
-| **5 · The PR reviewer** | Mei: "Review every pull request." | An agent in AWS (`pr-reviewer`, brain = `code-reviewer.md`) wakes up on every pull request and reviews it | Its review quoting the one-cent test on a teammate's change |
-| **6 · Ticket to shipped change** | Alex: "A tip option." | An agent in AWS turns a labelled ticket into a shipped change on its own, except money code, which waits for Mei | A ticket shipped with nobody typing code; "Add a tip" after Mei's merge |
+~~~python
+@pytest.mark.parametrize("item_ids, expected_cents", [
+    # Oat Milk Latte 485 + Blueberry Muffin 355 + Chocolate Chip Cookie 219: the cart totals 1059 cents
+    (("oat-latte", "blueberry-muffin", "choc-cookie"), 1059),
+    # Oat Milk Latte "4.85" alone: 485 cents
+    (("oat-latte",), 485),
+    # Chai Latte 425 + Blueberry Muffin 355: the cart totals 780 cents
+    (("chai", "blueberry-muffin"), 780),
+])
+def test_cart_total_is_exact_in_cents(item_ids, expected_cents):
+    app, payment, _ = buy(*item_ids)
+    stored = app.store.get("payments", payment["id"])
+    assert payment["amount_cents"] == expected_cents
+    assert stored["amount_cents"] == expected_cents
+~~~
 
-### Portfolio lines
+And the fix:
 
-| Module | Portfolio line |
+~~~python
+def price_to_cents(price):
+    """Turns a text price like "4.85" into whole cents (485), with explicit half-up rounding."""
+    return int((Decimal(str(price)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+~~~
+
+## Evidence
+
+| What it shows | Screenshot |
 |---|---|
-| 1 | NovaPay: Finding and Fixing a Payment Rounding Bug in a Serverless API with AI Agents using Claude Code |
-| 2 | NovaPay: Test-First Partial Refunds, Safe against Double Clicks, with AI Agents using Claude Code |
-| 3 | NovaPay: Reproducing and Fixing a Mobile Checkout Bug in a Real Browser with AI Agents using Claude Code and MCP |
-| 4 | NovaPay: Upgrading an App and Raising Test Coverage with a Team of AI Agents using Claude Code |
-| 5 | NovaPay: An Event-Driven AI Pull-Request Reviewer on AWS that Enforces Money Rules, Built with AI Agents using Claude Code and the Claude Agent SDK |
-| 6 | NovaPay: From a Labelled Ticket to a Shipped Feature by an Autonomous AI Agent on AWS with a Playbook, Built with AI Agents using Claude Code |
+| The agent's plan and my "go" | ![plan](docs/images/01-plan-and-go.png) |
+| The agent team available in the session | ![agents](docs/images/02-agent-team.png) |
+| `CLAUDE.md` with the money rule | ![claude-md](docs/images/03-claude-md-money-rule.png) |
+| The defect: receipt says $10.59… | ![receipt](docs/images/04-receipt-10-59.png) |
+| …but the dashboard says $10.58 | ![bug](docs/images/05-dashboard-10-58-bug.png) |
+| The regression test failing (red) | ![red](docs/images/06-regression-test-red.png) |
+| Root cause: float sum and `int(price * 100)` | ![root cause](docs/images/07-root-cause.png) |
+| The fix in the pull request diff | ![diff](docs/images/08-fix-diff.png) |
+| Two more carts added, all 8 tests green | ![green](docs/images/09-tests-green.png) |
+| Live app after deploy: receipt $10.59 | ![live receipt](docs/images/10-live-receipt-10-59.png) |
+| Live app after deploy: dashboard $10.59 | ![live dashboard](docs/images/11-live-dashboard-10-59.png) |
+| The merged pull request | ![pr](docs/images/12-pr-merged.png) |
+| The Git history after the merge | ![history](docs/images/13-git-history.png) |
+
+## How it works
+
+1. Reproduce the defect with the exact cart in a local copy of the app.
+2. Prove the defect with a failing test.
+3. Fix the money math, run the tests until they pass, and deploy.
+4. Buy the same cart again on the live app, then review and merge the pull request.
+
+## What I learned
+
+- Directing AI agents works best with small, explicit tasks: ask for a plan first, define the exact answer format, and
+  only say "go" once the plan is clear.
+- Reviewing an agent's work means checking its plan and its diff, not just its summary: which files change, whether
+  anything is committed or deployed, and whether a secret could leak.
+- Money is never a float: `10.59` cannot be stored exactly in binary, so convert text prices to whole cents first and
+  do all the math with integers. A test that checks the exact cents is what keeps this bug from coming back.
 
 ## What is in this repo
 
 | Path | What it is |
 |---|---|
-| `POLICY.md` | NovaPay's rules for AI agents. Every agent reads it first |
-| `app/` | The NovaPay app: the API function, the pages and the tests (see `app/README.md`) |
-| `.claude/agents/` | Your team: `backend-developer`, `qa-engineer`, `code-reviewer`, `upgrade-engineer` (Module 4) |
-| `.claude/skills/` | Saved recipes: `novapay-cli` (the helper command), `money-test` (how to test money the safe way) |
-| `.claude/settings.json` + `.claude/hooks/guard.py` | The guard: blocks the few commands an agent must never run |
-| `aws-agents/` | Your agents that live in AWS, from Module 5 |
-| `CLAUDE.md` | **Not here yet.** Your agent writes it in Module 1: it is the agent's memory of this project |
+| `app/` | The NovaPay app: the API function (`app/api/`), the web pages (`app/web/`) and the tests (`app/tests/`) |
+| `.claude/agents/` | The agent team: `backend-developer`, `qa-engineer`, `code-reviewer`, `upgrade-engineer` |
+| `.claude/skills/` | Saved recipes: `novapay-cli` and `money-test` (how to test money the safe way) |
+| `.claude/hooks/guard.py` | The guard that blocks the few commands an agent must never run |
+| `CLAUDE.md` | The agents' memory of the project: how to run, test and deploy, and the money rule |
+| `POLICY.md` | The rules every AI agent reads first |
+| `docs/images/` | Cover, architecture diagram and evidence screenshots |
 
-## Before you start (once, in the Module 1 lessons)
+Run the tests: `python3 -m pytest app/tests`
 
-1. **Launch Stack.** Click the Launch Stack button in the lesson. It creates NovaPay in your AWS account (stack name
-   `novapay`, region `us-east-1`), the agent's own user `novapay-agent` with its limited permissions, and a **$50
-   budget with a hard stop**.
-2. **Copy the agent's key.** In the stack's **Outputs** tab, open the link to the secret `novapay-agent-key` in
-   Secrets Manager and click **Retrieve secret value**.
-3. **Put it in HQ.** In AI Workforce One HQ, open **Team Secrets** and add `AWS_ACCESS_KEY_ID` and
-   `AWS_SECRET_ACCESS_KEY` (as secrets) and `AWS_DEFAULT_REGION` = `us-east-1` (as a variable).
-4. **Restart the HQ session.** Secrets only reach the session when it starts.
-5. **Install the helper.** In the session: `curl -fsSL https://novapayus.com/install.sh | bash`, then
-   `novapay status` to see NovaPay's address.
+---
+Patricia Souza · [LinkedIn](https://www.linkedin.com/in/YOUR-PROFILE) · [GitHub](https://github.com/patricia-souza)
 
-## How to start
-
-1. On GitHub, click **Use this template** → create your own copy of `novapay-dev-qa`.
-2. Create a GitHub token limited to that one repo and add it to HQ Team Secrets as `GH_TOKEN`. Restart the session.
-3. In your HQ session, ask the agent to clone your repo into your home folder (`~/novapay-dev-qa`).
-4. **Connect your repo's agents to HQ** (once): ask the agent to run `bash ~/novapay-dev-qa/setup.sh`, then click **Restart**
-   on the session. Why: HQ starts Claude Code in your home folder, and Claude Code reads agents, skills and the guard
-   from the folder it starts in or from `~/.claude`. The script links this repo's `.claude/agents`, `.claude/skills` and
-   the guard hook into `~/.claude`, and installs the GitHub CLI (`gh`) if it is missing. After the restart, `/agents`
-   lists your team.
-5. Open `.claude/agents/` together and read `qa-engineer.md` and `backend-developer.md`: these are the job
-   descriptions your agents read every time.
-6. Make your first request (type it, or dictate it with Wispr Flow):
-
-> Use the backend-developer agent. Read POLICY.md and app/README.md, then write a CLAUDE.md for this repo that
-> explains how to run, test and deploy the app, and the money rule. Plan first and wait for my OK.
-
-## The Module 1 project: "The one-cent bug"
-
-1. **Your repo, your agents, the agent's memory.** Clone the repo, read the agent files, let the agent write
-   `CLAUDE.md` (how to run, how to test, how to deploy, the money rule).
-2. **Run the app in HQ.** From the repo folder, `cd ~/novapay-dev-qa && novapay dev` starts a local copy of NovaPay
-   with an in-memory database on port 3000 (it starts empty every time; HQ itself uses 8080, so if 3000 is busy it
-   takes the next free port and says which, or choose one with `novapay dev --port 5173`). Open it in HQ Preview. Run the tests:
-   `python3 -m pytest app/tests` (5 tests, all green). If it says "No module named pytest", the agent installs it
-   once with `pip install --user pytest` (or `uv pip install pytest`).
-3. **Reproduce the bug in HQ Preview.** In the local copy, buy an Oat Milk Latte ($4.85), a Blueberry Muffin ($3.55)
-   and a Chocolate Chip Cookie ($2.19) with the test card `4242 4242 4242 4242`. Look at the receipt ($10.59), then
-   at the dashboard ($10.58). Nothing in AWS is touched while you explore.
-4. **A test that fails.** Ask `qa-engineer` to write a test with that exact cart that expects 1059 cents. Watch it
-   fail (red). That failing test is the bug, proven.
-5. **Find and fix.** Ask `backend-developer` to find where the total is computed, explain in plain words why a cent
-   disappears, and fix it so money is whole cents from the start. Plan first, then OK.
-6. **Green.** Run all the tests again. Everything passes.
-7. **Ship it.** After your OK, `novapay deploy` (from the repo folder) publishes the new API version and pages. Open
-   the live app (the address from `novapay status`) and buy the same cart on your phone: the receipt and the
-   dashboard both say $10.59.
-8. **Save your work.** The agent commits on a branch and opens a pull request, explaining each Git step.
-
-**Done means:** the one-cent test is in the repo and passes, the fix is live, the receipt and the dashboard agree,
-and the pull request explains the bug in plain words.
-
-**Looking ahead:** this test now protects every future change. In Module 5 your reviewer agent quotes it on a
-teammate's pull request.
-
-## If you get stuck
-
-- Press **Esc** to stop the agent at any time (stuck, slow, wrong direction). Then ask again or correct it.
-- To start fresh, create a **new session in HQ**. Your repo and files are still there.
-
-#GoForIT
+Built hands-on during the AI Agents Bootcamp (The Cloud Bootcamp).
