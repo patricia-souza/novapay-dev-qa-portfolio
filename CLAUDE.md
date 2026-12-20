@@ -21,7 +21,7 @@ Este repo é o código real da NovaPay (a função Python `novapay-api`, as pág
 
 ## Como testar
 
-- `python3 -m pytest app/tests` (5 testes, todos verdes).
+- `python3 -m pytest app/tests` (8 testes, todos verdes).
 - Nesta máquina do HQ o Python do sistema bloqueia o pip (PEP 668), então o pytest está num venv:
   `~/.venvs/novapay/bin/python -m pytest app/tests`
 
@@ -35,10 +35,14 @@ Este repo é o código real da NovaPay (a função Python `novapay-api`, as pág
 
 - Planeje primeiro e espere o OK. Ler é sempre permitido; mudar, nunca sem OK.
 - Nunca mostre um segredo. Para conferir que existe, mostre só o nome.
-- Só recursos da NovaPay (prefixo `novapay-` ou tag `project=novapay`), só na região `us-east-1`.
+- Só recursos da NovaPay (prefixo `novapay-` ou tag `project=novapay`), só na região `us-east-2`.
 - Não mexa na stack `novapay`, na função `novapay-platform`, em IAM nem em billing.
 - `novapay reset`, `novapay destroy` e `novapay handover` são digitados só pelo humano, com `!` na frente. O guard bloqueia esses comandos; nunca contorne um comando bloqueado. Explique e espere.
 - Mudanças de código vão numa branch, com pull request.
+- Um ticket vai para specs/ antes de qualquer código, e o trabalho está pronto quando todas as checagens Done when estiverem marcadas.
+  - Por quê: o ticket em `specs/` guarda o que foi pedido, e as checagens Done when provam, com teste ou no app, que o trabalho acabou.
+- Todo reembolso leva um request id, e o mesmo request id nunca reembolsa duas vezes.
+  - Por quê: um clique duplo ou uma nova tentativa manda o mesmo pedido de novo, e sem o request id o cliente recebe o dinheiro de volta em dobro.
 - Quem aprova o quê (POLICY, seção 6):
   - Código da aplicação e tudo que mexe com dinheiro: Mei Chen, Engineering Manager, Payments
   - Servidor legado de payouts, alarmes, logs, on-call: Priya Raman, Head of Infra & Operations

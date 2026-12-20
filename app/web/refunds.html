@@ -35,21 +35,37 @@
   NP.shell('refunds');
   (function () {
     var $ = NP.$, f = NP.formatMoney, byId = {};
+    var pending = {}; // payment id -> { id: request id, cents, at: time of the click }
+    var shown = {};   // refund ids we already told the user about
     $('#payments').innerHTML = NP.loadingRows(5);
     $('#refunds').innerHTML = NP.loadingRows(3);
 
+    // 1059 -> "10.59", whole numbers only (no $, no thousands separator)
+    function centsToDollars(c) {
+      return Math.floor(c / 100) + '.' + (c % 100 < 10 ? '0' : '') + (c % 100);
+    }
+    function newRequestId() {
+      if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+      var bytes = crypto.getRandomValues(new Uint8Array(16)), s = '';
+      for (var i = 0; i < bytes.length; i++) s += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+      return s;
+    }
+
     function payRows(list) {
       if (!list.length) return NP.emptyHtml('No payments to refund', 'Payments appear here after someone buys at the checkout.', '☕');
-      return '<div class="table-wrap"><table class="t"><thead><tr><th>Time</th><th>Items</th><th>Status</th><th class="r">Amount</th><th class="r"><span class="sr-only">Action</span></th></tr></thead><tbody>' +
+      return '<div class="table-wrap"><table class="t"><thead><tr><th>Time</th><th>Items</th><th>Status</th><th class="r">Paid</th><th class="r">Left</th><th class="r"><span class="sr-only">Action</span></th></tr></thead><tbody>' +
         list.map(function (p) {
           var done = p.status === 'refunded';
+          var left = p.amount_cents - (p.refunded_cents || 0);
           return '<tr><td class="num" style="white-space:nowrap">' + NP.esc(NP.fmtDay(p.created_at)) + ', ' + NP.esc(NP.fmtTime(p.created_at)) + '</td>' +
             '<td class="r amount" data-m>' + f(p.amount_cents) + '</td>' +
             '<td class="items span">' + NP.esc(NP.itemsText(p.items)) + '</td>' +
             '<td><span class="badge ' + (done ? 'refunded' : 'succeeded') + '">' + NP.esc(p.status) + '</span></td>' +
             '<td class="r amount" data-d>' + f(p.amount_cents) + '</td>' +
-            '<td class="r">' + (done ? '<span class="muted" style="font-size:13px">Refunded</span>'
-              : '<button class="btn btn-sm btn-danger" type="button" data-refund="' + NP.esc(p.id) + '">Refund ' + f(p.amount_cents) + '</button>') + '</td></tr>';
+            '<td class="r amount" data-d>' + f(left) + '</td>' +
+            '<td class="r" style="white-space:nowrap">' + (left <= 0 ? '<span class="muted" style="font-size:13px">Refunded</span>'
+              : '<input class="input" type="text" inputmode="decimal" aria-label="Refund amount in dollars" data-amount="' + NP.esc(p.id) + '" value="' + NP.esc(centsToDollars(left)) + '" style="width:84px"> ' +
+                '<button class="btn btn-sm btn-danger" type="button" data-refund="' + NP.esc(p.id) + '">Refund</button>') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
     function refRows(list) {
@@ -79,15 +95,31 @@
     }
     $('#payments').addEventListener('click', function (e) {
       var b = e.target.closest('[data-refund]'); if (!b) return;
-      var p = byId[b.getAttribute('data-refund')];
-      if (!p || !confirm('Refund ' + f(p.amount_cents) + ' to the card ending ' + p.card_last4 + '?\n\n' + NP.itemsText(p.items))) return;
-      b.disabled = true; b.textContent = 'Refunding…';
-      NP.post('/refunds', { payment_id: p.id }).then(function (r) {
-        NP.toast('Refunded ' + f(r.refund && r.refund.amount_cents) + '. The money goes back to the card.');
+      var pid = b.getAttribute('data-refund');
+      var now = Date.now(), q = pending[pid], id, cents;
+      if (q && now - q.at <= 1500) {
+        // A second click right after the first: send the very same request again (same request id, same amount).
+        id = q.id; cents = q.cents;
+      } else {
+        var row = b.closest('tr'), input = row && row.querySelector('[data-amount]');
+        if (!input) return;
+        var s = String(input.value).trim().replace(/^\$/, '');
+        // Text -> whole cents with NP.priceToCents (string math, never a float).
+        if (!/^\d+(\.\d{1,2})?$/.test(s) || NP.priceToCents(s) <= 0) { NP.toast('Type an amount like 3.00.', true); return; }
+        cents = NP.priceToCents(s); id = newRequestId();
+        pending[pid] = { id: id, cents: cents, at: now };
+      }
+      NP.post('/refunds', { payment_id: pid, amount_cents: cents, request_id: id }).then(function (r) {
+        var ref = r.refund;
+        if (!shown[ref.id]) {
+          shown[ref.id] = true;
+          NP.toast('Refunded ' + f(ref.amount_cents) + '.');
+        } else {
+          NP.toast('Same request again: still one refund of ' + f(ref.amount_cents) + '. Nothing changed.');
+        }
         load();
       }, function (err) {
-        if (err.status === 409) { NP.toast('That payment was already refunded.', true); load(); return; }
-        b.disabled = false; b.textContent = 'Refund ' + f(p.amount_cents);
+        if (err.status === 409 || err.status === 400) { NP.toast(err.message, true); load(); return; }
         NP.toast('The refund did not go through' + (err.status ? ' (API answered ' + err.status + ')' : '') + '. Nothing changed.', true);
       });
     });

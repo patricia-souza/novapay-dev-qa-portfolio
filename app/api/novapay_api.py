@@ -7,6 +7,7 @@ Runs in AWS Lambda (behind API Gateway HTTP API), or locally with an in-memory
 store (`novapay dev`, see dev_server.py) when NOVAPAY_STORE=memory.
 """
 import base64
+import hashlib
 import json
 import os
 import random
@@ -212,25 +213,44 @@ class NovaPay:
                 "card_last4": p["card_last4"], "receipt_url": p["receipt_url"],
                 "status": p["status"]}
 
-    # ---- refunds (full refund only in Module 1)
+    # ---- refunds (partial refunds up to what is left; one request_id = one refund)
     def create_refund(self, body):
         pid = str(body.get("payment_id", ""))
         p = self.get_payment(pid)
-        if p["status"] == "refunded" or p.get("refunded_cents", 0) >= p["amount_cents"]:
+        request_id = body.get("request_id")
+        if not isinstance(request_id, str) or not request_id:
+            raise ApiError(400, "missing_request_id", "Every refund needs a request_id.")
+        amount = body.get("amount_cents")
+        if amount is not None and not (isinstance(amount, int) and not isinstance(amount, bool) and amount > 0):
+            raise ApiError(400, "invalid_amount", "amount_cents must be a whole number of cents greater than 0.")
+        h = hashlib.sha256(f"{pid}:{request_id}".encode()).hexdigest()[:20]
+        rid = "ref_" + h
+        done = self.store.get("refunds", rid)
+        if done:
+            return done
+        left = p["amount_cents"] - p.get("refunded_cents", 0)
+        if p["status"] == "refunded" or left <= 0:
             raise ApiError(409, "already_refunded", "This payment was already refunded.")
-        now = _now()
-        refund = {"id": _new_id("ref"), "payment_id": pid, "amount_cents": p["amount_cents"],
-                  "created_at": _iso(now), "reason": "requested_by_customer"}
-        self.store.put("refunds", refund)
-        p["status"] = "refunded"
-        p["refunded_cents"] = p["amount_cents"]
-        self.store.put("payments", p)
-        self.store.put("ledger", {"id": _new_id("led"), "created_at": refund["created_at"],
-                                  "type": "refund", "payment_id": pid,
-                                  "amount_cents": -p["amount_cents"]})
-        self.store.emit("RefundIssued", {"refund_id": refund["id"], "payment_id": pid,
-                                         "amount_cents": refund["amount_cents"]})
-        return refund
+        if amount is None:
+            amount = left
+        if amount > left:
+            raise ApiError(409, "more_than_left", f"Only {left} cents are left to refund on this payment.")
+        refund = {"id": rid, "payment_id": pid, "amount_cents": amount, "request_id": request_id,
+                  "created_at": _iso(_now()), "reason": "requested_by_customer"}
+        if self.store.add_refunded(pid, amount, p["amount_cents"] - amount, request_id) is None:
+            p = self.store.get("payments", pid)
+            if request_id in p.get("refund_requests", []):
+                self.store.put_new("refunds", refund)
+                return self.store.get("refunds", rid)
+            left = p["amount_cents"] - p.get("refunded_cents", 0)
+            if left <= 0:
+                raise ApiError(409, "already_refunded", "This payment was already refunded.")
+            raise ApiError(409, "more_than_left", f"Only {left} cents are left to refund on this payment.")
+        self.store.put_new("refunds", refund)
+        self.store.put_new("ledger", {"id": "led_" + h, "created_at": refund["created_at"],
+                                      "type": "refund", "payment_id": pid, "amount_cents": -amount})
+        self.store.emit("RefundIssued", {"refund_id": rid, "payment_id": pid, "amount_cents": amount})
+        return self.store.get("refunds", rid)
 
     def list_refunds(self):
         r = self.store.recent("refunds", days=30)

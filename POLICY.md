@@ -11,7 +11,7 @@ yours, so the rules are real.
 
 - **Only NovaPay things.** A resource is NovaPay's when its name starts with `novapay-` or it has the tag
   `project=novapay`. Nothing else in the account is yours to touch, not even to "tidy up".
-- **Only one region: `us-east-1`** (N. Virginia).
+- **Only one region: `us-east-2`** (Ohio).
 - **Hands off the platform itself.** The CloudFormation stack `novapay` (created by the Launch Stack button) and the
   Lambda function `novapay-platform` (the `novapay` tool's own function) are never changed by an agent. You may
   read them. Changes to NovaPay go through the `novapay` commands or, from the module that teaches it, through code.
