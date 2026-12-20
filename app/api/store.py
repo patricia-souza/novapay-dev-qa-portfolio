@@ -5,6 +5,7 @@ MemoryStore: a copy in memory for `novapay dev` and the tests (nothing leaves yo
 """
 import json
 import os
+import threading
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -21,6 +22,8 @@ def _plain(v):
         return [_plain(x) for x in v]
     if isinstance(v, dict):
         return {k: _plain(x) for k, x in v.items()}
+    if isinstance(v, (set, frozenset)):
+        return sorted(_plain(x) for x in v)
     if isinstance(v, Decimal):
         return int(v) if v == v.to_integral_value() else float(v)
     return v
@@ -31,10 +34,33 @@ class MemoryStore:
         self.data = {t: {} for t in TABLES}
         self.receipts = {}
         self.events = []
+        self.lock = threading.Lock()
 
     def put(self, table, item):
         item.setdefault("merchant_id", MERCHANT_ID)
         self.data[table][item["id"]] = json.loads(json.dumps(item))
+
+    def put_new(self, table, item):
+        item.setdefault("merchant_id", MERCHANT_ID)
+        with self.lock:
+            if item["id"] in self.data[table]:
+                return False
+            self.data[table][item["id"]] = json.loads(json.dumps(item))
+            return True
+
+    def add_refunded(self, payment_id, amount_cents, max_before, request_id):
+        with self.lock:
+            p = self.data["payments"].get(payment_id)
+            if not p:
+                return None
+            done, reqs = p.get("refunded_cents", 0), p.get("refund_requests", [])
+            if done > max_before or request_id in reqs:
+                return None
+            p["refunded_cents"] = done + amount_cents
+            p["refund_requests"] = reqs + [request_id]
+            if p["refunded_cents"] == p["amount_cents"]:
+                p["status"] = "refunded"
+            return p["refunded_cents"]
 
     def get(self, table, key):
         v = self.data[table].get(key)
@@ -78,6 +104,45 @@ class DynamoStore:
         item.setdefault("merchant_id", MERCHANT_ID)
         self.table(table).put_item(Item=item)
 
+    def put_new(self, table, item):
+        from botocore.exceptions import ClientError
+        item.setdefault("merchant_id", MERCHANT_ID)
+        try:
+            self.table(table).put_item(Item=item, ConditionExpression="attribute_not_exists(id)")
+            return True
+        except ClientError as e:
+            if _check_failed(e):
+                return False
+            raise
+
+    def add_refunded(self, payment_id, amount_cents, max_before, request_id):
+        from botocore.exceptions import ClientError
+        t = self.table("payments")
+        try:
+            r = t.update_item(
+                Key={"id": payment_id},
+                UpdateExpression="ADD refunded_cents :a, refund_requests :rids",
+                ConditionExpression="attribute_exists(id) AND (attribute_not_exists(refunded_cents)"
+                                    " OR refunded_cents <= :max) AND NOT contains(refund_requests, :rid)",
+                ExpressionAttributeValues={":a": amount_cents, ":max": max_before,
+                                           ":rids": {request_id}, ":rid": request_id},
+                ReturnValues="ALL_NEW")
+        except ClientError as e:
+            if _check_failed(e):
+                return None
+            raise
+        p = _plain(r["Attributes"])
+        if p["refunded_cents"] == p["amount_cents"]:
+            try:
+                t.update_item(Key={"id": payment_id}, UpdateExpression="SET #s = :refunded",
+                              ConditionExpression="refunded_cents = amount_cents",
+                              ExpressionAttributeNames={"#s": "status"},
+                              ExpressionAttributeValues={":refunded": "refunded"})
+            except ClientError as e:
+                if not _check_failed(e):
+                    raise
+        return p["refunded_cents"]
+
     def get(self, table, key):
         r = self.table(table).get_item(Key={"id": key})
         return _plain(r["Item"]) if "Item" in r else None
@@ -109,6 +174,10 @@ class DynamoStore:
                                              "Detail": json.dumps(detail), "EventBusName": self.bus}])
         except Exception as e:  # events are best effort: a payment never fails because of them
             print(json.dumps({"warn": "event_not_sent", "error": str(e)}))
+
+
+def _check_failed(e):
+    return e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
 
 
 _MEMORY = None
