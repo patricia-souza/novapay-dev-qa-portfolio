@@ -94,9 +94,6 @@ def test_double_click_at_the_same_moment_is_one_refund():
 | Pull request com merge | ![pr merge](../docs/images/semana-02/07-pr-merged.png) |
 | A skill `ticket-to-pr` no repositório | ![skill](../docs/images/semana-02/08-ticket-to-pr-skill.png) |
 
-📄 Todas as evidências, passo a passo (39 páginas):
-[`EVIDENCIAS-MODULO02-TRILHA03-PATRICIA-AP-SOUZA.pdf`](../docs/evidencias/semana-02/EVIDENCIAS-MODULO02-TRILHA03-PATRICIA-AP-SOUZA.pdf)
-
 ## Decisões e pontos de atenção
 
 - **Revisão com "pedir mudanças":** o `code-reviewer` apontou um caso na página: depois de uma falha de rede ela mostra

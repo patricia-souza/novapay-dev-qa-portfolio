@@ -46,8 +46,7 @@ Skills (receitas salvas em `.claude/skills/`): `novapay-cli`, `money-test` e `ti
 | `CLAUDE.md` | A memória dos agentes: como rodar, testar e fazer o deploy, a regra do dinheiro e as regras do time |
 | `POLICY.md` | As regras que todo agente de IA lê primeiro |
 | `aws-agents/` | Os agentes que vão viver na AWS (a partir do Módulo 5) |
-| `docs/images/semana-NN/` | Capa, arquitetura e prints de cada semana |
-| `docs/evidencias/semana-NN/` | Os PDFs de evidências de cada semana |
+| `docs/images/semana-NN/` | Capa, arquitetura e prints de evidência de cada semana |
 
 ## Como rodar
 
