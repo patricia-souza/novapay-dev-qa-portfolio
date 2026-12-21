@@ -8,7 +8,7 @@
 Como usar este modelo (apague este bloco):
 1. Copie para semanas/semana-0N-<tema>.md
 2. Imagens em docs/images/semana-0N/ (cover.png, architecture.png, 01-....png)
-3. PDF de evidências em docs/evidencias/semana-0N/
+3. Antes de publicar: corte a barra do navegador e cubra identificadores (conta AWS, URLs do CloudFront/preview, e-mails)
 4. Adicione uma linha na tabela "Semanas" do README.md principal
 5. Atualize o link "Semana N ➡" no rodapé da semana anterior
 -->
@@ -32,8 +32,6 @@ Como usar este modelo (apague este bloco):
 | O que mostra | Print |
 |---|---|
 | ... | ![...](../docs/images/semana-0N/01-....png) |
-
-📄 Evidências completas: [`...pdf`](../docs/evidencias/semana-0N/...pdf)
 
 ## Decisões e pontos de atenção
 
