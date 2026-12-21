@@ -63,4 +63,7 @@ Patricia Souza · [LinkedIn](https://www.linkedin.com/in/patricia-aparecida-b228
 
 Construído na prática durante o AI Agents Bootcamp (The Cloud Bootcamp).
 
-📝 No Medium: [Uma compra de $10.59 registrada como $10.58: achando um bug de pagamento com agentes de IA](https://medium.com/@souza302418/uma-compra-de-10-59-registrada-como-10-58-achando-um-bug-de-pagamento-com-agentes-de-ia-a4cb7f0f1663)
+📝 No Medium:
+
+- Semana 1: [Uma compra de $10.59 registrada como $10.58: achando um bug de pagamento com agentes de IA](https://medium.com/@souza302418/uma-compra-de-10-59-registrada-como-10-58-achando-um-bug-de-pagamento-com-agentes-de-ia-a4cb7f0f1663)
+- Semana 2: [Um clique duplo não pode devolver o dinheiro duas vezes: reembolsos parciais com agentes de IA](https://medium.com/@souza302418/um-clique-duplo-n%C3%A3o-pode-devolver-o-dinheiro-duas-vezes-reembolsos-parciais-com-agentes-de-ia-fa418da29347)

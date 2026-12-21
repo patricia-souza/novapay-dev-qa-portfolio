@@ -126,5 +126,7 @@ def test_double_click_at_the_same_moment_is_one_refund():
 | `CLAUDE.md` | Regras do ticket em `specs/` e do request id; região `us-east-2` |
 | `.claude/skills/ticket-to-pr/` | Skill nova: do ticket ao pull request |
 
+📝 A história completa no Medium: [Um clique duplo não pode devolver o dinheiro duas vezes: reembolsos parciais com agentes de IA](https://medium.com/@souza302418/um-clique-duplo-n%C3%A3o-pode-devolver-o-dinheiro-duas-vezes-reembolsos-parciais-com-agentes-de-ia-fa418da29347)
+
 ---
 [⬅ Semana 1](semana-01-bug-de-um-centavo.md) · [Voltar ao portfólio](../README.md)
